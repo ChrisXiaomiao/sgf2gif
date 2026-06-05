@@ -29,12 +29,6 @@ public:
     // Anti-aliased filled circle (distance-based alpha).
     void fillCircle(int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b);
 
-    // Shaded / 3D lenticular filled circle with radial gradient.
-    // inner colour → outer colour, bright centre → dark rim.
-    void fillCircleShaded(int cx, int cy, int radius,
-                          uint8_t innerR, uint8_t innerG, uint8_t innerB,
-                          uint8_t outerR, uint8_t outerG, uint8_t outerB);
-
     // Anti-aliased circle outline with given thickness.
     void drawCircle(int cx, int cy, int radius, uint8_t r, uint8_t g, uint8_t b,
                     float thickness = 1.0f);

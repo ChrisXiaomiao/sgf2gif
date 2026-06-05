@@ -6,7 +6,7 @@
 #include <cstdio>
 
 GifWriter::GifWriter() : m_gif(nullptr), m_open(false),
-    m_screenW(0), m_screenH(0), m_paletteSet(false), m_paletteCount(0) {}
+    m_screenW(0), m_screenH(0), m_paletteSet(false), m_paletteCount(0), m_loopCount(0) {}
 
 GifWriter::~GifWriter() {
     if (m_open) close();
@@ -58,16 +58,26 @@ void GifWriter::setGlobalPalette(const RGBColor* palette, int count) {
                       gif->SColorResolution, gif->SBackGroundColor,
                       gif->SColorMap);
 
-    // NETSCAPE 2.0 loop extension (infinite loop).
+    // NETSCAPE 2.0 loop extension.
     EGifPutExtensionLeader(gif, APPLICATION_EXT_FUNC_CODE);
     const char appId[12] = "NETSCAPE2.0";
     EGifPutExtensionBlock(gif, 11, (const GifByteType*)appId);
-    GifByteType loopData[3] = {1, 0, 0};
+    // Loop count: 0 = infinite, otherwise play (loopCount) times.
+    // The NETSCAPE spec stores (count - 1) in little-endian, so 0 means infinite.
+    GifByteType loopData[3] = {
+        1,
+        (GifByteType)(m_loopCount & 0xFF),
+        (GifByteType)((m_loopCount >> 8) & 0xFF)
+    };
     EGifPutExtensionBlock(gif, 3, loopData);
     EGifPutExtensionBlock(gif, 0, nullptr);
 
     m_paletteSet = true;
     m_paletteCount = count;
+}
+
+void GifWriter::setLoopCount(int count) {
+    m_loopCount = (count < 0) ? 0 : count;
 }
 
 bool GifWriter::addFrame(const uint8_t* indexed, int w, int h,

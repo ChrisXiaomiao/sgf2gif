@@ -24,8 +24,7 @@ static bool isStarPoint(int BS, int x, int y) {
     }
 }
 
-void drawBoardBackground(ImageBuffer& img,
-                          uint8_t baseR, uint8_t baseG, uint8_t baseB) {
+void drawBoardBackground(ImageBuffer& img) {
     float x0 = frand();
     float y0 = frand();
     float sx = frand() * 0.00001f + 0.00007f;
@@ -42,20 +41,23 @@ void drawBoardBackground(ImageBuffer& img,
             }
             v = (v + 1.0f) * 0.5f;
 
-            int r = (int)(v * 30.0f + (float)baseR);
-            int g = (int)(v * 15.0f + (float)baseG);
-            int b = (int)(v * 8.0f  + (float)baseB);
+            // Color tuned to stay under 255 for GIF palette safety.
+            // Base: (230, 207, 120), peak: (260, 222, 128).
+            int r = (int)(v * 30.0f + 230.5f);
+            int g = (int)(v * 15.0f + 207.5f);
+            int b = (int)(v * 8.0f  + 120.5f);
             img.setPixel(x, y, (uint8_t)r, (uint8_t)g, (uint8_t)b);
         }
     }
 }
 
 void drawCell(ImageBuffer& img, int BS, StoneColor color,
-              int i, int j, int x0, int y0, int cellW, int num, bool shaded) {
+              int i, int j, int x0, int y0, int cellW, int num) {
     int cx = x0 + cellW / 2;
     int cy = y0 + cellW / 2;
 
     if (color == White || color == Black) {
+        // Fill stone
         uint8_t fillR, fillG, fillB, textR, textG, textB;
         if (color == White) {
             fillR = 255; fillG = 255; fillB = 255;
@@ -68,21 +70,10 @@ void drawCell(ImageBuffer& img, int BS, StoneColor color,
         int radius = (cellW - 2) / 2;
         if (radius < 3) radius = 3;
 
-        if (shaded) {
-            if (color == White) {
-                img.fillCircleShaded(cx, cy, radius,
-                                     255, 255, 255,    // inner (bright centre)
-                                     210, 210, 210);   // outer (darker rim)
-            } else {
-                img.fillCircleShaded(cx, cy, radius,
-                                     80, 80, 80,       // inner (highlight)
-                                     0, 0, 0);         // outer (black rim)
-            }
-        } else {
-            img.fillCircle(cx, cy, radius, fillR, fillG, fillB);
-        }
+        img.fillCircle(cx, cy, radius, fillR, fillG, fillB);
         img.drawCircle(cx, cy, radius, 0, 0, 0, 1.2f);
 
+        // Draw move number
         if (num > 0) {
             char buf[16];
             snprintf(buf, sizeof(buf), "%d", num);
@@ -92,6 +83,7 @@ void drawCell(ImageBuffer& img, int BS, StoneColor color,
             img.drawText(cx - tw / 2, cy - th / 2, buf, textR, textG, textB, scale);
         }
     } else {
+        // Grid lines
         int left   = (i > 0)     ? x0 : cx;
         int right  = (i < BS-1)  ? x0 + cellW : cx;
         int top    = (j > 0)     ? y0 : cy;
@@ -100,25 +92,19 @@ void drawCell(ImageBuffer& img, int BS, StoneColor color,
         img.drawHLine(left, right, cy, 0, 0, 0);
         img.drawVLine(cx, top, bottom, 0, 0, 0);
 
+        // Star point
         if (isStarPoint(BS, i, j)) {
             img.fillRect(cx - 1, cy - 1, 3, 3, 0, 0, 0);
         }
     }
 }
 
-void drawLabels(ImageBuffer& img, int BS, int cellW,
-                const std::string& title,
-                bool hideTitle, bool hideCoords, int labelFontSize) {
-    const int titleScale = 2;
-    if (labelFontSize < 1) labelFontSize = 1;
-
-    // Coordinate label scale: map pixel height to nearest integer scale
-    // for the embedded 8px font.  FreeType path uses the pixel height directly.
-    int coordScale = (labelFontSize + fontCharHeight() / 2) / fontCharHeight();
-    if (coordScale < 1) coordScale = 1;
+void drawLabels(ImageBuffer& img, int BS, int cellW, const std::string& title) {
+    const int bodyScale = 1;
+    const int titleScale = 2;   // bigger for readability
 
     // ---- Title bar (centred, scale 2) ----
-    if (!hideTitle && !title.empty()) {
+    if (!title.empty()) {
         std::string utf8Title = legacyToUTF8(title);
         int tw = textWidth(utf8Title, titleScale);
         int tx = (img.width() - tw) / 2;
@@ -127,35 +113,31 @@ void drawLabels(ImageBuffer& img, int BS, int cellW,
         img.drawText(tx, ty, utf8Title, 0, 0, 0, titleScale);
     }
 
-    if (!hideCoords) {
-        // Row labels on the RIGHT side (top = BS, bottom = 1)
-        for (int j = 0; j < BS; j++) {
-            char buf[16];
-            snprintf(buf, sizeof(buf), "%d", BS - j);
-            int tw = textWidth(buf, coordScale);
-            int x = BOARD_LEFT + cellW * BS + 4;
-            int y = BOARD_TOP + cellW * j + cellW / 2
-                    - fontCharHeight() * coordScale / 2;
-            img.drawText(x, y, buf, 0, 0, 0, coordScale);
-        }
+    // ---- Row labels on the RIGHT side (top = BS, bottom = 1) ----
+    for (int j = 0; j < BS; j++) {
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%d", BS - j);
+        int tw = textWidth(buf, bodyScale);
+        int x = BOARD_LEFT + cellW * BS + 4;
+        int y = BOARD_TOP + cellW * j + cellW / 2 - fontCharHeight() * bodyScale / 2;
+        img.drawText(x, y, buf, 0, 0, 0, bodyScale);
+    }
 
-        // Column labels on the BOTTOM
-        for (int i = 0; i < BS; i++) {
-            char buf[2] = { (char)('A' + i), 0 };
-            int tw = textWidth(buf, coordScale);
-            int x = BOARD_LEFT + cellW * i + cellW / 2 - tw / 2;
-            int y = BOARD_TOP + cellW * BS + 2;
-            img.drawText(x, y, buf, 0, 0, 0, coordScale);
-        }
+    // ---- Column labels on the BOTTOM ----
+    for (int i = 0; i < BS; i++) {
+        char buf[2] = { (char)('A' + i), 0 };
+        int tw = textWidth(buf, bodyScale);
+        int x = BOARD_LEFT + cellW * i + cellW / 2 - tw / 2;
+        int y = BOARD_TOP + cellW * BS + 2;
+        img.drawText(x, y, buf, 0, 0, 0, bodyScale);
     }
 }
 
 void drawAllCells(ImageBuffer& img, int BS, int cellW,
-                  StoneColor board[MAX_BOARD_SIZE][MAX_BOARD_SIZE],
-                  bool shaded) {
+                  StoneColor board[MAX_BOARD_SIZE][MAX_BOARD_SIZE]) {
     for (int i = 0; i < BS; i++)
         for (int j = 0; j < BS; j++)
             drawCell(img, BS, board[i][j], i, j,
                      BOARD_LEFT + cellW * i, BOARD_TOP + cellW * j,
-                     cellW, 0, shaded);
+                     cellW, 0);
 }

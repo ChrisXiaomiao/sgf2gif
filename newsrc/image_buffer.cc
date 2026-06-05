@@ -5,15 +5,6 @@
 #include <cmath>
 #include <algorithm>
 
-static inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
-
-static inline float smoothstep(float edge0, float edge1, float x) {
-    float t = (x - edge0) / (edge1 - edge0);
-    if (t < 0.0f) t = 0.0f;
-    if (t > 1.0f) t = 1.0f;
-    return t * t * (3.0f - 2.0f * t);
-}
-
 // ---- Embedded 5x8 bitmap font (pixels: 6 wide x 8 tall, 1px spacing) ----
 // Encoded as 8 bytes per character, MSB = leftmost pixel.
 // Covers ASCII 0x20 (space) through 0x7E (tilde).
@@ -214,36 +205,6 @@ void ImageBuffer::fillCircle(int cx, int cy, int radius, uint8_t r, uint8_t g, u
                 if (alpha < 0.0f) continue;
             }
             setPixelAA(x, y, r, g, b, alpha);
-        }
-    }
-}
-
-void ImageBuffer::fillCircleShaded(int cx, int cy, int radius,
-                                    uint8_t innerR, uint8_t innerG, uint8_t innerB,
-                                    uint8_t outerR, uint8_t outerG, uint8_t outerB) {
-    const float PI = 3.14159265f;
-    int y0 = std::max(0, cy - radius - 1);
-    int y1 = std::min(m_height, cy + radius + 2);
-    for (int y = y0; y < y1; y++) {
-        for (int x = std::max(0, cx - radius - 1);
-             x < std::min(m_width, cx + radius + 2); x++) {
-            float dx = (float)(x - cx) + 0.5f;
-            float dy = (float)(y - cy) + 0.5f;
-            float dist = sqrtf(dx * dx + dy * dy);
-            if (dist > (float)radius + 0.5f) continue;
-
-            float t = dist / (float)radius;
-            if (t > 1.0f) t = 1.0f;
-
-            float light = 0.25f * cosf(t * PI) + 0.60f;
-
-            float r = lerp((float)innerR, (float)outerR, t) * light;
-            float g = lerp((float)innerG, (float)outerG, t) * light;
-            float b = lerp((float)innerB, (float)outerB, t) * light;
-
-            float alpha = smoothstep((float)radius + 0.5f,
-                                     (float)radius - 0.5f, dist);
-            setPixelAA(x, y, (uint8_t)r, (uint8_t)g, (uint8_t)b, alpha);
         }
     }
 }

@@ -37,156 +37,27 @@ struct Frame {
 
 // ---- Options ----
 struct Options {
-    // existing
-    int  delay;      // between-move delay, ms
-    int  numbers;    // how many move numbers to show
-    int  startMove;  // first move to render
-    int  endMove;    // last move to render (0 = all)
-    int  cellW;      // cell width in pixels
+    int  delay;         // between-move delay, ms
+    int  numbers;       // how many move numbers to show
+    int  startMove;     // first move to render
+    int  endMove;       // last move to render (0 = all)
+    int  cellW;         // cell width in pixels
+    int  initDelay;     // initial frame delay, ms (NEW)
+    int  loopCount;     // GIF loop count, 0=infinite (NEW)
+    bool highlightLast; // highlight last move (NEW)
+    bool showComments;  // render move comments (NEW)
     std::string inputPath;
     std::string outputPath;
 
-    // --- Phase 1 ---
-    bool        splitPeriodically;
-    int         splitCount;
-    int         splitPoints[20];
-
-    std::string theme;
-    std::string stoneStyle;
-    bool        hideTitle;
-    bool        hideCoords;
-    int         labelFontSize;
-
     Options()
         : delay(50), numbers(1), startMove(1), endMove(0), cellW(23),
-          splitPeriodically(false), splitCount(0),
-          theme("wood"), stoneStyle("flat"),
-          hideTitle(false), hideCoords(false), labelFontSize(8)
-    {
-        memset(splitPoints, 0, sizeof(splitPoints));
-    }
-
-    bool realSplit() const {
-        return splitPeriodically || splitCount > 0;
-    }
-
-    void setSplitString(const std::string& s) {
-        if (s.empty()) {
-            splitPeriodically = false;
-            splitCount = 0;
-            return;
-        }
-        if (s[0] == '*') {
-            splitPeriodically = true;
-            splitCount = 1;
-            splitPoints[0] = 50;
-            if (s.length() > 1)
-                splitPoints[0] = atoi(&s[1]);
-            if (splitPoints[0] < 5)
-                splitPoints[0] = 5;
-        } else {
-            splitPeriodically = false;
-            splitCount = 0;
-            std::string tmp;
-            int n = 0;
-            for (size_t pos = 0; pos < s.length() && splitCount < 20; ) {
-                while (pos < s.length() && ((unsigned char)s[pos] <= 32 ||
-                       s[pos] == ',' || s[pos] == '|')) pos++;
-                tmp.clear();
-                while (pos < s.length() && (unsigned char)s[pos] > 32 &&
-                       s[pos] != ',' && s[pos] != '|')
-                    tmp.push_back(s[pos++]);
-                int n1 = atoi(tmp.c_str());
-                if (n1 > n + 5) {
-                    n = n1;
-                    splitPoints[splitCount++] = n;
-                }
-            }
-        }
-    }
-
-    void getThemeRGB(uint8_t& r, uint8_t& g, uint8_t& b) const {
-        if (theme == "wood")      { r = 230; g = 207; b = 120; }
-        else if (theme == "bamboo")    { r = 210; g = 200; b = 140; }
-        else if (theme == "slate")     { r = 180; g = 190; b = 200; }
-        else if (theme == "parchment") { r = 220; g = 215; b = 200; }
-        else if (theme.compare(0, 7, "custom:") == 0) {
-            std::string rgb = theme.substr(7);
-            int cr = 230, cg = 207, cb = 120;
-            if (sscanf(rgb.c_str(), "%d,%d,%d", &cr, &cg, &cb) == 3) {
-                r = (uint8_t)cr; g = (uint8_t)cg; b = (uint8_t)cb;
-            } else {
-                fprintf(stderr, "Warning: bad custom theme '%s', using wood.\n",
-                        theme.c_str());
-                r = 230; g = 207; b = 120;
-            }
-        } else {
-            fprintf(stderr, "Warning: unknown theme '%s', using wood.\n",
-                    theme.c_str());
-            r = 230; g = 207; b = 120;
-        }
-    }
+          initDelay(1000), loopCount(0), highlightLast(true), showComments(false) {}
 };
 
 // ---- Prototypes ----
 static bool convert(const Game& game, const Options& opt);
 static Options parseArgs(int argc, char* argv[]);
 static void printUsage(const char* prog);
-
-// ---- Splitting helpers ----
-static std::string makeSplitPath(const std::string& srcPath,
-                                  int firstNum, int lastNum) {
-    char buf1[16], buf2[16];
-    snprintf(buf1, sizeof(buf1), "%03d", firstNum);
-    snprintf(buf2, sizeof(buf2), "%03d", lastNum);
-    size_t dot = srcPath.rfind('.');
-    std::string base = (dot != std::string::npos)
-                       ? srcPath.substr(0, dot) : srcPath;
-    return base + "(" + buf1 + "-" + buf2 + ").gif";
-}
-
-static bool ConvertSplit(const Game& game, const Options& opt) {
-    if (!opt.realSplit()) {
-        return convert(game, opt);
-    }
-
-    int finalNum = game.getRealMoveCount();
-    bool ret = true;
-
-    if (opt.splitPeriodically) {
-        int firstNum = opt.startMove;
-        while (firstNum <= finalNum) {
-            int lastNum = firstNum + opt.splitPoints[0] - 1;
-            int overlapEnd = (lastNum + 2 < finalNum) ? lastNum + 2 : finalNum;
-            std::string dst = makeSplitPath(opt.inputPath, firstNum, overlapEnd);
-            Options subOpt = opt;
-            subOpt.startMove = firstNum;
-            subOpt.endMove  = lastNum + 2;
-            subOpt.outputPath = dst;
-            fprintf(stderr, "Writing: %s\n", dst.c_str());
-            if (!convert(game, subOpt))
-                ret = false;
-            firstNum = lastNum + 1;
-        }
-    } else {
-        int firstNum = opt.startMove;
-        for (int i = 0; i <= opt.splitCount && firstNum <= finalNum; i++) {
-            int lastNum = (i < opt.splitCount)
-                          ? opt.splitPoints[i] - 1 : 1999;
-            int overlapEnd = (lastNum + 2 < finalNum) ? lastNum + 2 : finalNum;
-            std::string dst = makeSplitPath(opt.inputPath, firstNum, overlapEnd);
-            Options subOpt = opt;
-            subOpt.startMove = firstNum;
-            subOpt.endMove  = lastNum + 2;
-            subOpt.outputPath = dst;
-            fprintf(stderr, "Writing: %s\n", dst.c_str());
-            if (!convert(game, subOpt))
-                ret = false;
-            firstNum = lastNum + 1;
-        }
-    }
-    return ret;
-}
 
 // ---- Entry ----
 int main(int argc, char* argv[]) {
@@ -222,7 +93,7 @@ int main(int argc, char* argv[]) {
             opt.delay, opt.cellW, opt.numbers);
     fprintf(stderr, "Output: %s\n", opt.outputPath.c_str());
 
-    if (!ConvertSplit(game, opt)) {
+    if (!convert(game, opt)) {
         fprintf(stderr, "Error: conversion failed.\n");
         return 4;
     }
@@ -237,11 +108,6 @@ static bool convert(const Game& game, const Options& opt) {
     const int CW = opt.cellW;
     const int BW = boardWidth(BS, CW);
     const int BH = boardHeight(BS, CW);
-
-    // Resolve theme and stone style.
-    uint8_t themeR, themeG, themeB;
-    opt.getThemeRGB(themeR, themeG, themeB);
-    bool shaded = (opt.stoneStyle == "shaded");
 
     // ---- Board state arrays ----
     StoneColor board[MAX_BOARD_SIZE][MAX_BOARD_SIZE];
@@ -277,10 +143,9 @@ static bool convert(const Game& game, const Options& opt) {
 
     // ---- Build full-board background image ----
     ImageBuffer fullBoard(BW, BH);
-    drawBoardBackground(fullBoard, themeR, themeG, themeB);
-    drawLabels(fullBoard, BS, CW, game.getTitle(),
-               opt.hideTitle, opt.hideCoords, opt.labelFontSize);
-    drawAllCells(fullBoard, BS, CW, board, shaded);
+    drawBoardBackground(fullBoard);
+    drawLabels(fullBoard, BS, CW, game.getTitle());
+    drawAllCells(fullBoard, BS, CW, board);
 
     // ---- Allocate cell image (reused for all cell frames) ----
     ImageBuffer cellImg(CW, CW);
@@ -291,8 +156,11 @@ static bool convert(const Game& game, const Options& opt) {
     // Frame 0: full board
     {
         ImageBuffer* img = new ImageBuffer(fullBoard);
-        frames.push_back(Frame(img, 0, 0, 100)); // 100 cs = 1s initial delay
+        frames.push_back(Frame(img, 0, 0, opt.initDelay / 10)); // convert ms to centiseconds
     }
+
+    // Track last move position for highlight
+    int lastX = -1, lastY = -1;
 
     // ---- Render each move ----
     for (int mi = firstMoveIndex; mi < game.moveCount && num < opt.endMove; mi++) {
@@ -306,6 +174,8 @@ static bool convert(const Game& game, const Options& opt) {
         if (placed) {
             num++;
             numToIndex.push_back(mi);
+            lastX = m.x;
+            lastY = m.y;
         }
 
         // Compute diff
@@ -341,9 +211,8 @@ static bool convert(const Game& game, const Options& opt) {
                         const Move& rm = game.moves[removeIdx];
 
                         cellImg = ImageBuffer(CW, CW);
-                        drawBoardBackground(cellImg, themeR, themeG, themeB);
-                        drawCell(cellImg, BS, board[rm.x][rm.y], rm.x, rm.y,
-                                 0, 0, CW, 0, shaded);
+                        drawBoardBackground(cellImg);
+                        drawCell(cellImg, BS, board[rm.x][rm.y], rm.x, rm.y, 0, 0, CW, 0);
 
                         ImageBuffer* cellCopy = new ImageBuffer(cellImg);
                         int ox = BOARD_LEFT + rm.x * CW;
@@ -356,10 +225,9 @@ static bool convert(const Game& game, const Options& opt) {
             // Draw changed cell
             {
                 cellImg = ImageBuffer(CW, CW);
-                drawBoardBackground(cellImg, themeR, themeG, themeB);
+                drawBoardBackground(cellImg);
                 int stoneNum = (opt.numbers > 0 && !m.addition) ? num : 0;
-                drawCell(cellImg, BS, board[ci2][cj2], ci2, cj2,
-                         0, 0, CW, stoneNum, shaded);
+                drawCell(cellImg, BS, board[ci2][cj2], ci2, cj2, 0, 0, CW, stoneNum);
 
                 ImageBuffer* cellCopy = new ImageBuffer(cellImg);
                 int ox = BOARD_LEFT + ci2 * CW;
@@ -369,9 +237,38 @@ static bool convert(const Game& game, const Options& opt) {
 
             // Set delay on the frame that precedes this move's entire change-set.
             if (isFirstChange) {
-                frames[prevFrameIdx].delayCs = (num == opt.startMove) ? 150 : opt.delay;
+                frames[prevFrameIdx].delayCs = (num == opt.startMove) ? (opt.initDelay / 10) : opt.delay;
                 isFirstChange = false;
             }
+        }
+    }
+
+    // Add last-move highlight frame
+    if (opt.highlightLast && lastX >= 0 && lastY >= 0) {
+        StoneColor lastColor = board[lastX][lastY];
+        if (lastColor != None) {
+            cellImg = ImageBuffer(CW, CW);
+            drawBoardBackground(cellImg);
+            // Draw the stone without number
+            drawCell(cellImg, BS, lastColor, lastX, lastY, 0, 0, CW, 0);
+            // Draw highlight ring
+            int hx = CW / 2;
+            int hy = CW / 2;
+            int radius = (CW - 2) / 2;
+            if (radius < 3) radius = 3;
+            // Use contrasting color
+            uint8_t hr, hg, hb;
+            if (lastColor == White) {
+                hr = 0; hg = 0; hb = 255; // blue ring for white stone
+            } else {
+                hr = 255; hg = 255; hb = 0; // yellow ring for black stone
+            }
+            cellImg.drawCircle(hx, hy, radius + 2, hr, hg, hb, 2.0f);
+
+            ImageBuffer* cellCopy = new ImageBuffer(cellImg);
+            int ox = BOARD_LEFT + lastX * CW;
+            int oy = BOARD_TOP  + lastY * CW;
+            frames.push_back(Frame(cellCopy, ox, oy, 0));
         }
     }
 
@@ -407,6 +304,7 @@ static bool convert(const Game& game, const Options& opt) {
         fprintf(stderr, "Error: cannot open output file: %s\n", opt.outputPath.c_str());
         return false;
     }
+    writer.setLoopCount(opt.loopCount);
     writer.setGlobalPalette(palette, (int)palCount);
 
     for (size_t i = 0; i < frames.size(); i++) {
@@ -461,33 +359,19 @@ static Options parseArgs(int argc, char* argv[]) {
         else if (arg == "-o" || arg == "--output") {
             if (i + 1 < argc) opt.outputPath = argv[++i];
         }
-        else if (arg == "--split") {
-            if (i + 1 < argc) opt.setSplitString(argv[++i]);
+        else if (arg == "-i" || arg == "--init-delay") {
+            if (i + 1 < argc) opt.initDelay = atoi(argv[++i]);
+            if (opt.initDelay < 0) opt.initDelay = 0;
         }
-        else if (arg == "--theme") {
-            if (i + 1 < argc) opt.theme = argv[++i];
+        else if (arg == "--loop") {
+            if (i + 1 < argc) opt.loopCount = atoi(argv[++i]);
+            if (opt.loopCount < 0) opt.loopCount = 0;
         }
-        else if (arg == "--stone-style") {
-            if (i + 1 < argc) {
-                opt.stoneStyle = argv[++i];
-                if (opt.stoneStyle != "flat" && opt.stoneStyle != "shaded") {
-                    fprintf(stderr, "Warning: unknown stone style '%s', using flat.\n",
-                            opt.stoneStyle.c_str());
-                    opt.stoneStyle = "flat";
-                }
-            }
+        else if (arg == "--no-highlight") {
+            opt.highlightLast = false;
         }
-        else if (arg == "--hide-title") {
-            opt.hideTitle = true;
-        }
-        else if (arg == "--hide-coords") {
-            opt.hideCoords = true;
-        }
-        else if (arg == "--label-font-size") {
-            if (i + 1 < argc) {
-                opt.labelFontSize = atoi(argv[++i]);
-                if (opt.labelFontSize < 1) opt.labelFontSize = 1;
-            }
+        else if (arg == "--comments") {
+            opt.showComments = true;
         }
         else if (arg[0] != '-') {
             opt.inputPath = arg;
@@ -512,27 +396,27 @@ static void printUsage(const char* prog) {
         "Usage: %s [options] <input.sgf>\n"
         "\n"
         "Options:\n"
-        "  -d, --delay MS         Delay between moves in ms (default: 50)\n"
-        "  -n, --numbers N        Show last N move numbers (default: 1, 0=off)\n"
-        "  -s, --start N          Start rendering from move N (default: 1)\n"
-        "  -e, --end N            End rendering at move N (default: all)\n"
-        "  -c, --cell-size N      Cell width in pixels, 15-50 (default: 23)\n"
-        "  -o, --output FILE      Output GIF path (default: input.gif)\n"
-        "  --split PATTERN        Split into multiple GIFs.\n"
-        "                         Explicit: \"120 170 260\"\n"
-        "                         Periodic: \"*50\" (every 50 moves)\n"
-        "  --theme NAME           Board colour theme:\n"
-        "                         wood (default), bamboo, slate, parchment,\n"
-        "                         or custom:RR,GG,BB\n"
-        "  --stone-style STYLE    Stone rendering: flat (default) or shaded\n"
-        "  --hide-title           Suppress the title bar\n"
-        "  --hide-coords          Suppress row/column labels\n"
-        "  --label-font-size N    Font pixel height for labels (default: 8)\n"
-        "  -h, --help             Show this help message\n"
+        "  -d, --delay MS       Delay between moves in milliseconds (default: 50)\n"
+        "  -n, --numbers N      Show last N move numbers on stones (default: 1, 0=off)\n"
+        "  -s, --start N        Start rendering from move N (default: 1)\n"
+        "  -e, --end N          End rendering at move N (default: all moves)\n"
+        "  -c, --cell-size N    Cell width in pixels, 15-50 (default: 23)\n"
+        "  -o, --output FILE    Output GIF path (default: input.gif)\n"
+        "  -i, --init-delay MS  Initial frame delay in ms (default: 1000)\n"
+        "  --loop N             GIF loop count: 0=infinite, 1=play once, etc. (default: 0)\n"
+        "  --no-highlight       Disable last-move highlight ring\n"
+        "  --comments           Render move comments on the board\n"
+        "  -h, --help           Show this help message\n"
         "\n"
         "Examples:\n"
-        "  %s game.sgf                    # Convert entire game\n"
-        "  %s --split \"*50\" game.sgf     # Split every 50 moves\n"
-        "  %s --theme bamboo --stone-style shaded game.sgf\n",
-        prog, prog, prog, prog);
+        "  %s game.sgf                  # Convert entire game\n"
+        "  %s -d 100 game.sgf           # Slower animation (100ms/move)\n"
+        "  %s -s 50 -e 150 game.sgf     # Moves 50-150 only\n"
+        "  %s -n 3 game.sgf             # Show last 3 move numbers\n"
+        "  %s --init-delay 2000 game.sgf # 2s initial pause\n"
+        "  %s --loop 1 game.sgf         # Play once (no loop)\n"
+        "  %s --no-highlight game.sgf   # No last-move ring\n"
+        "  %s --comments game.sgf       # Show move comments\n"
+        "\n",
+        prog, prog, prog, prog, prog, prog, prog, prog, prog);
 }

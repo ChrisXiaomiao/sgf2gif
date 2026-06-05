@@ -18,6 +18,7 @@ struct Cross {
 struct Move : public Cross {
     bool addition;   // true = setup stone (AB/AW), false = played move (B/W)
     StoneColor color;
+    std::string comment;  // move comment (C property)
 
     Move() : addition(false), color(None) { x = 0; y = 0; }
 };

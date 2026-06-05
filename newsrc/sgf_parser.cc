@@ -179,6 +179,9 @@ bool parseSGF(const std::string& path, Game& game) {
         else if (propName == "C") {
             std::string raw = readStringValue(src, i);
             std::string comment = legacyToUTF8(raw);
+            if (game.moveCount > 0 && game.moveCount <= MAX_MOVES) {
+                game.moves[game.moveCount - 1].comment = comment;
+            }
             fprintf(stderr, "Comment at move %d: %s\n", game.moveCount, comment.c_str());
         }
         else {
